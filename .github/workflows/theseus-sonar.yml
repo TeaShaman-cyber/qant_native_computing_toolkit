@@ -1,0 +1,53 @@
+name: Theseus independent SDK Sonar baseline
+on:
+  push:
+    branches: [qa/sonar-current-v2.5.1]
+    paths: ['.github/workflows/theseus-sonar.yml', '.theseus-qa/**']
+permissions:
+  contents: read
+jobs:
+  release:
+    if: github.repository == 'TeaShaman-cyber/qant_native_computing_toolkit'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify source-bound coverage and checkout exact release
+        run: |
+          set -euo pipefail
+          cp -a .theseus-qa "$RUNNER_TEMP/qant-coverage"
+          git checkout --detach 71d7cefe2882a75a953c39b7bb84a878455d779e
+          test "$(git rev-parse HEAD)" = 71d7cefe2882a75a953c39b7bb84a878455d779e
+          sha256sum -c "$RUNNER_TEMP/qant-coverage/source-hashes.txt"
+      - uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad
+        id: auth
+        with:
+          project-key: TeaShaman-cyber_qant_native_computing_toolkit
+          export-env: false
+      - uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16
+        env:
+          SONAR_TOKEN: ${{ steps.auth.outputs.sonar-token }}
+        with:
+          args: >-
+            -Dsonar.organization=teashaman-cyber
+            -Dsonar.projectKey=TeaShaman-cyber_qant_native_computing_toolkit
+            -Dsonar.branch.name=latest
+            -Dsonar.scm.revision=71d7cefe2882a75a953c39b7bb84a878455d779e
+            -Dsonar.sources=src,python/qant_native_computing_toolkit,build.rs
+            -Dsonar.inclusions=**/*.rs,**/*.py
+            -Dsonar.tests=python/tests
+            -Dsonar.coverageReportPaths=${{ runner.temp }}/qant-coverage/python-generic-coverage.xml
+            -Dsonar.rust.lcov.reportPaths=${{ runner.temp }}/qant-coverage/rust-native.lcov
+            -Dsonar.qualitygate.wait=false
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: sonar-release-receipt-${{ github.run_id }}
+          path: .scannerwork/report-task.txt
+          if-no-files-found: warn
